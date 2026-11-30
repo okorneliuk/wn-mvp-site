@@ -409,7 +409,7 @@ function __wbg_get_imports() {
             const ret = arg0.then(arg1);
             return ret;
         },
-        __wbg_update_99e78430fc9548ed: function(arg0, arg1, arg2, arg3) {
+        __wbg_update_9a236b9c42b9044c: function(arg0, arg1, arg2, arg3) {
             update(getStringFromWasm0(arg0, arg1), arg2, arg3 !== 0);
         },
         __wbg_value_17829e61bdaa1ac5: function(arg0, arg1) {

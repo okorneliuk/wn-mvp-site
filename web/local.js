@@ -1,23 +1,3 @@
-export function database() {
-  return new Promise((resolve,reject)=>{
-    const r=indexedDB.open('wn-editor',1);
-    r.onupgradeneeded=()=>r.result.createObjectStore('documents');
-    r.onsuccess=()=>resolve(r.result);
-    r.onerror=()=>reject(r.error);
-  });
-}
-export async function readDraft(db) {
-  return new Promise((resolve,reject)=>{
-    const r=db.transaction('documents').objectStore('documents').get('current');
-    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
-  });
-}
-export function writeDraft(db,doc) {
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('documents','readwrite');
-    tx.objectStore('documents').put(doc,'current');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
-  });
-}
 export function pick(accept,multiple,onFiles) {
   const input=document.createElement('input');input.type='file';input.accept=accept;input.multiple=multiple;
   input.onchange=()=>onFiles(Array.from(input.files));input.click();

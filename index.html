@@ -1,5 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#121419"><title>WN Studio · Video editor</title>
+
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./web/icons/wn-192.png">
 <script>
   // Development servers often print their bind address as a clickable URL.
   const entry = new URL(window.location.href);
@@ -10,8 +13,9 @@
 </script>
 
 <script type="module">
-import init, * as bindings from '/wn-mvp-site/wn-editor-ca12d9453f590afc.js';
-const wasm = await init({ module_or_path: '/wn-mvp-site/wn-editor-ca12d9453f590afc_bg.wasm' });
+import init, * as bindings from '/wn-mvp-site/wn-editor-e2d4085e9282eb4a.js';
+
+const wasm = await init({ module_or_path: '/wn-mvp-site/wn-editor-7a61ede3cbbdbc1d_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -19,4 +23,4 @@ window.wasmBindings = bindings;
 
 dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
-</script><link rel="stylesheet" href="/wn-mvp-site/style-87314e5e97972c15.css" integrity="sha384-uu/zBfnKwgoCcHlAxC5mmito9thbpN+QxhZaMVJ2PLqh1EeMD/4jg4dahae49NgX"/><link rel="modulepreload" href="/wn-mvp-site/wn-editor-ca12d9453f590afc.js" crossorigin="anonymous" integrity="sha384-XgFCDlVAkpFlFL63KBFfXNGbP/2ADp81SQd9QX+J9KeLXKpQt+rZssdU2PJT1GPN"><link rel="preload" href="/wn-mvp-site/wn-editor-ca12d9453f590afc_bg.wasm" crossorigin="anonymous" integrity="sha384-vL0wk3Jmq81lBxQyvbI6SNAL84lBghufSsm/Rfeqn0xw8moKA7PkNl8Ns8N4xp56" as="fetch" type="application/wasm"></head><body></body></html>
+</script><link rel="stylesheet" href="/wn-mvp-site/style-87314e5e97972c15.css" integrity="sha384-uu/zBfnKwgoCcHlAxC5mmito9thbpN+QxhZaMVJ2PLqh1EeMD/4jg4dahae49NgX"/><link rel="modulepreload" href="/wn-mvp-site/wn-editor-e2d4085e9282eb4a.js" crossorigin="anonymous" integrity="sha384-R+3aWJvN5LbS3sNj+5P5IxtOtrNAwEZMXKJfPXhwYaPsQBlRFzJlriMtc0scZFFL"><link rel="preload" href="/wn-mvp-site/wn-editor-7a61ede3cbbdbc1d_bg.wasm" crossorigin="anonymous" integrity="sha384-0QRcwMSUq4N/sOQLQ4OMflmDZrx5bfj5EJAymxFi2MdjcxxH2P4zfSB8lDZrBzJM" as="fetch" type="application/wasm"></head><body></body></html>

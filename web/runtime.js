@@ -3,13 +3,15 @@ import {movieHeader,frameTime} from './movie.js';
 import {bindTimeline} from './timeline.js';
 import {thumbnail} from './thumbnails.js';
 import {Renderer} from './render.js';
-import {database,readDraft,writeDraft,pick,save,openSource,ready} from './local.js';
+import {pick,save,openSource,ready} from './local.js';
 import {prepareReaders,mixAudio} from './mixer.js';
 import {exportMovie} from './export.js';
+import {bindAppUpdate} from './app-update.js';
 
 const sources=new Map(),instances=new Map();
-let exportDialog,evaluate,notify,tools,renderer,db,doc={version:1,ratio:'9:16',clips:[]};
-let time=0,playing=false,baseline=0,clock,raf=0,abort,revision=0,session=0,audioNode,workletLoaded,lastMovie;
+let exportDialog,evaluate,notify,tools,renderer,doc={version:1,ratio:'9:16',clips:[]};
+let time=0,playing=false,baseline=0,clock,raf=0,abort,session=0,audioNode,workletLoaded,lastMovie;
+let applyAppUpdate, projectChanged=false, fileOperations=0;
 const message=m=>notify('notice',String(m));
 const active=t=>JSON.parse(evaluate(t));
 const total=()=>Number(document.querySelector('#scrub')?.max||0);
@@ -121,22 +123,54 @@ export function initialize(engine,evalFn,eventFn){
     onPosition:(id,t)=>notify('drag',JSON.stringify([id,'at',t/1e6])),
     onTrim:(id,k,t)=>notify('drag',JSON.stringify([id,k,t/1e6])),
     onTransform:(x,y)=>notify('move',JSON.stringify([x,y]))});
-  const initialRevision=revision;
-  database().then(async handle=>{db=handle;const draft=await readDraft(db);if(draft&&revision===initialRevision){notify('load',draft);if(doc.clips.some(c=>c.source))message('Draft restored. Relink originals to preview or export.');}}).catch(()=>message('Autosave unavailable. Use Save project to keep edits.'));
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>message('Offline cache unavailable.'));
+  applyAppUpdate=bindAppUpdate({
+    available: ready=>notify('appUpdate',String(ready)),
+    notice: message,
+    prepare: ()=>{
+      if(abort||fileOperations){message('Finish the current operation before updating.');return false;}
+      return !projectChanged || window.confirm('Updating reopens WN Studio with a blank timeline. Cancel and save your project if you need to keep it. Update now?');
+    },
+    reload: ()=>{
+      stop();
+      window.removeEventListener('beforeunload',confirmLeave);
+      window.location.reload();
+    }
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();abort?.abort();}});
 }
-export function update(json,t,persist){
-  revision++;stop();doc=JSON.parse(json);time=t;requestAnimationFrame(decorate);
+function confirmLeave(event){
+  event.preventDefault();
+  event.returnValue=true;
+}
+export function update(json,t,changed){
+  if(changed&&!projectChanged){projectChanged=true;window.addEventListener('beforeunload',confirmLeave);}
+  stop();doc=JSON.parse(json);time=t;requestAnimationFrame(decorate);
   if(renderer){setSize(360);paint();}
-  if(persist&&db)writeDraft(db,json).catch(()=>message('Autosave failed. Save a project file before closing.'));
+}
+function withFileOperation(operation){
+  return async files=>{
+    fileOperations++;
+    try{await operation(files);}catch(e){message(e.message);}finally{fileOperations--;}
+  };
 }
 export function action(name){
   const run=async()=>{
     if(name==='cancel'){abort?.abort();return;}
     if(abort)return;
-    if(name==='media'||name==='relink'){pick('video/*,audio/*,image/*,.mov,.m4a',true,files=>importFiles(files,name==='relink').catch(e=>message(e.message)));return;}
-    if(name==='open'){pick('.json,.wnproj,.vn',false,async files=>{try{if(!files[0])return;if(/\.vn$/i.test(files[0].name))throw Error('VN import requires a verified project format. Open a WN project or import the original media.');if(files[0].size>8e6)throw Error('Project file exceeds 8 MB.');notify('load',await files[0].text());}catch(e){message(e.message)}});return;}
+    if(name==='appUpdate'){await applyAppUpdate?.();return;}
+    if(name==='media'||name==='relink'){
+      pick('video/*,audio/*,image/*,.mov,.m4a',true,withFileOperation(files=>importFiles(files,name==='relink')));
+      return;
+    }
+    if(name==='open'){
+      pick('.json,.wnproj,.vn',false,withFileOperation(async ([file])=>{
+        if(!file)return;
+        if(/\.vn$/i.test(file.name))throw Error('VN import requires a verified project format. Open a WN project or import the original media.');
+        if(file.size>8e6)throw Error('Project file exceeds 8 MB.');
+        notify('load',await file.text());
+      }));
+      return;
+    }
     if(name==='share'){
       if(!lastMovie)throw Error('Export a video first.');
       await navigator.share({files:[lastMovie]});return;

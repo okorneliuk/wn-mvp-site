@@ -20,8 +20,7 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
   const [width,height]=dimensions,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const render=new Renderer(canvas),media=new Map();
   const enc=encoder(signal);
-  const chunks=[];let videoConfig,audioConfig,sequence=0,writer,file,root,retain=false;
-  const filename='wn-export-'+crypto.randomUUID()+'.tmp';
+  const chunks=[];let videoConfig,audioConfig,sequence=0,writer;
   async function store(packets){
     for(const p of packets){
       if(p.config){if(p.track===1)videoConfig=p.config;else audioConfig=p.config;}
@@ -37,9 +36,6 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
     if(destination){
       writer=await destination.createWritable();
       await writer.write(new Uint8Array(4096));
-    }else if(navigator.storage?.getDirectory){
-      root=await navigator.storage.getDirectory();file=await root.getFileHandle(filename,{create:true});
-      if(file.createWritable){writer=await file.createWritable();await writer.write(new Uint8Array(4096));}
     }
     const frames=Math.ceil(duration*fps/1e6);
     for(let first=0;first<frames;first+=4){
@@ -90,15 +86,13 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
       await writer.seek(0);await writer.write(header);await writer.write(padding);
       signal.throwIfAborted();
       await writer.close();writer=null;
-      if(destination)return destination.getFile();
-      const result=await file.getFile();retain=true;
-      setTimeout(()=>root.removeEntry(filename).catch(()=>{}),120000);
-      return result;
+      return destination.getFile();
     }
+    signal.throwIfAborted();
     return new Blob([header,...chunks],{type:'video/mp4'});
   }finally{
     enc.close();for(const el of media.values())if(el.tagName==='VIDEO'){el.removeAttribute('src');el.load();}
-    await writer?.abort().catch(()=>{});if(file&&!retain)await root.removeEntry(filename).catch(()=>{});
+    await writer?.abort().catch(()=>{});
     render.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }
