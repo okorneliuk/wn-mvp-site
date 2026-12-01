@@ -4,7 +4,16 @@ export function pick(accept,multiple,onFiles) {
 }
 export function save(blob,name) {
   const url=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  try {
+    link.href=url;link.download=name;link.click();
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+  return new Promise(resolve => setTimeout(() => {
+    URL.revokeObjectURL(url);
+    resolve();
+  }, 60_000));
 }
 export async function fingerprint(file) {
   if (!globalThis.crypto?.subtle) {

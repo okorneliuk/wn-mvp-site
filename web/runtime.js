@@ -173,7 +173,15 @@ export function action(name){
     }
     if(name==='share'){
       if(!lastMovie)throw Error('Export a video first.');
-      await navigator.share({files:[lastMovie]});return;
+      const movie=lastMovie;
+      if(movie.sharing)return;
+      try {
+        movie.sharing=navigator.share({files:[movie.file]});
+        await movie.sharing;
+      } finally {
+        movie.sharing=null;
+      }
+      return;
     }
     if(name==='save'){save(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}),'edit.wnproj');return;}
     if(!renderer||!doc.clips.length)throw Error('Add a clip before playback or export.');
@@ -197,21 +205,35 @@ async function renderExport(settings) {
   stop();
   abort = new AbortController();
   notify('busy','true');
+  let dispose, download;
   try {
     if (settings.includeAudio) clock ??= new AudioContext({sampleRate:48000});
-    const movie = await exportMovie({
+    const result = await exportMovie({
       tools, active, sources, doc, clock, settings,
       dimensions: dimensions(settings.size), duration: total(), signal: abort.signal,
       progress: n => document.querySelector('#export-status').textContent = 'Exporting '+n+'%'
     });
+    dispose = result.dispose;
     const filename = settings.destination?.name || settings.filename;
-    if (!settings.destination) save(movie,filename);
-    lastMovie = new File([movie],filename,{type:'video/mp4'});
-    notify('shareable',String(!!navigator.canShare?.({files:[lastMovie]})));
+    const file = navigator.canShare && new File([result.movie],filename,{type:'video/mp4'});
+    const shareable = file && navigator.canShare({files:[file]});
+    if (!settings.destination) {
+      abort.signal.throwIfAborted();
+      download = save(result.movie,filename);
+    }
+    if (lastMovie?.dispose) void Promise.allSettled([lastMovie.download,lastMovie.sharing]).then(lastMovie.dispose);
+    lastMovie = shareable ? {file, dispose, download} : null;
+    if (shareable) dispose = null;
+    notify('shareable',String(!!shareable));
     message(settings.destination ? 'Saved '+filename : 'Download started for '+filename);
   } catch (e) {
-    message(e.name==='AbortError' ? 'Export cancelled.' : 'Export failed. '+(e.message||e));
+    if (e.name==='QuotaExceededError') message('Export ran out of storage. Free some space or lower the video bitrate and try again.');
+    else message(e.name==='AbortError' ? 'Export cancelled.' : 'Export failed. '+(e.message||e));
   } finally {
+    if (dispose) {
+      if (download) void download.then(dispose);
+      else await dispose();
+    }
     abort=null;
     notify('busy','false');
     document.querySelector('#export-status').textContent='';

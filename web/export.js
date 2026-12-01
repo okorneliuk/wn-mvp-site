@@ -2,6 +2,7 @@ import {frameTime} from './movie.js';
 import {Renderer} from './render.js';
 import {ready} from './local.js';
 import {prepareReaders,mixAudio} from './mixer.js';
+import {openTemporaryExport} from './export-storage.js';
 
 function encoder(signal){
   const worker=new Worker(new URL('./encoder.js',import.meta.url),{type:'module'});
@@ -20,9 +21,10 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
   const [width,height]=dimensions,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const render=new Renderer(canvas),media=new Map();
   const enc=encoder(signal);
-  const chunks=[];let videoConfig,audioConfig,sequence=0,writer;
+  const chunks=[];let videoConfig,audioConfig,sequence=0,writer,temporary;
   async function store(packets){
     for(const p of packets){
+      signal.throwIfAborted();
       if(p.config){if(p.track===1)videoConfig=p.config;else audioConfig=p.config;}
       const prefix=tools.mp4_fragment(++sequence,p.track,Math.max(0,p.time),p.duration||(p.track===1?Math.round(1e6/fps):21333),p.key,p.data.length);
       if(writer){await writer.write(prefix);await writer.write(p.data);}
@@ -33,10 +35,10 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
     const readers=includeAudio?await prepareReaders(doc,sources,tools,clock):new Map();
     const audio=[...readers.values()].some(Boolean);
     await enc.call({type:'open',width,height,audio,fps,bitrate});
-    if(destination){
-      writer=await destination.createWritable();
-      await writer.write(new Uint8Array(4096));
-    }
+    if(destination) writer=await destination.createWritable();
+    else {temporary=await openTemporaryExport();writer=temporary?.writer;}
+    signal.throwIfAborted();
+    if(writer) await writer.write(new Uint8Array(4096));
     const frames=Math.ceil(duration*fps/1e6);
     for(let first=0;first<frames;first+=4){
       const items=[],transfer=[];
@@ -86,13 +88,18 @@ export async function exportMovie({tools,active,sources,doc,clock,dimensions,dur
       await writer.seek(0);await writer.write(header);await writer.write(padding);
       signal.throwIfAborted();
       await writer.close();writer=null;
-      return destination.getFile();
+      const movie=await (destination||temporary.file).getFile();
+      if(temporary) signal.throwIfAborted();
+      const dispose=temporary?.dispose;
+      temporary=null;
+      return {movie,dispose};
     }
     signal.throwIfAborted();
-    return new Blob([header,...chunks],{type:'video/mp4'});
+    return {movie:new Blob([header,...chunks],{type:'video/mp4'})};
   }finally{
     enc.close();for(const el of media.values())if(el.tagName==='VIDEO'){el.removeAttribute('src');el.load();}
     await writer?.abort().catch(()=>{});
+    await temporary?.dispose();
     render.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }
